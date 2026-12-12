@@ -1,0 +1,26 @@
+name: ref-push
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7  # as the data repos' extract-text.yml
+        with:
+          fetch-depth: 0
+      - name: checkout skips the ref
+        run: |
+          git for-each-ref
+          test -z "$(git for-each-ref refs/govbot)"
+      - name: token pushes to the ref
+        run: |
+          set -e
+          git fetch -q --depth 1 --filter=blob:none origin +refs/govbot/files:refs/remotes/origin/govbot-files
+          base=$(git rev-parse refs/remotes/origin/govbot-files)
+          blob=$(echo "pushed with the workflow's GITHUB_TOKEN, run $GITHUB_RUN_ID" | git hash-object -w --stdin)
+          tree=$( (git ls-tree "$base"; printf '100644 blob %s\tfrom-actions.txt\n' "$blob") | git mktree --missing)
+          c=$(GIT_AUTHOR_NAME="GitHub Action" GIT_AUTHOR_EMAIL=action@github.com GIT_COMMITTER_NAME="GitHub Action" \
+              GIT_COMMITTER_EMAIL=action@github.com git commit-tree "$tree" -p "$base" -m "From the workflow's GITHUB_TOKEN")
+          git push origin "$c:refs/govbot/files"
+          echo "pushed $c on $base"
